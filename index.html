@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PARADOX</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hidden">
+    <div id="cross"></div>
+    <div id="prompt"></div>
+    <div id="rec" class="hidden"></div>
+    <div id="law"><b id="law-num"></b><span id="law-name"></span><small id="law-text"></small></div>
+    <div id="grav"><i id="grav-dot"></i><span>GRAVITÉ</span><b id="grav-name"></b></div>
+    <div id="hint" class="hidden"></div>
+    <div id="keys-hint">H : indice · R : recommencer</div>
+    <div id="messages"></div>
+  </div>
+
+  <!-- ============ Écrans ============ -->
+  <div id="title" class="screen">
+    <div class="inner">
+      <h1 class="logo" data-text="PARADOX">PARADOX</h1>
+      <p class="tag">Chaque pièce obéit à ses propres lois.</p>
+      <div class="buttons">
+        <button id="btn-continue" class="big"></button>
+        <button id="btn-new">Nouvelle partie</button>
+      </div>
+      <div id="dims"></div>
+      <div class="slot" data-slot="title"></div>
+      <p class="controls">
+        <b>ZQSD / WASD</b> se déplacer · <b>Espace</b> sauter · <b>Souris</b> regarder<br>
+        <b>Clic</b> s'attirer vers un panneau · <b>E</b> prendre / poser / activer · <b>R</b> recommencer · <b>H</b> indice · <b>Échap</b> pause
+      </p>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="inner">
+      <h2>PAUSE</h2>
+      <div class="buttons">
+        <button id="btn-resume" class="big">Reprendre</button>
+        <button id="btn-restart">Recommencer la dimension</button>
+        <button id="btn-menu">Menu</button>
+      </div>
+      <div class="slot" data-slot="pause"></div>
+    </div>
+  </div>
+
+  <div id="end" class="screen hidden">
+    <div class="inner">
+      <h1 class="logo" data-text="PARADOX">PARADOX</h1>
+      <p class="tag">Toutes les lois sont tombées. Ou peut-être n'étaient-elles que des points de vue.</p>
+      <p id="end-stats" class="stats"></p>
+      <div class="buttons">
+        <button id="btn-end-menu" class="big">Retour au menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="card" class="hidden">
+    <div id="card-num"></div>
+    <div id="card-name"></div>
+    <div id="card-law"></div>
+  </div>
+
+  <div id="solved" class="hidden">DIMENSION RÉSOLUE</div>
+  <div id="fade"></div>
+
+  <!-- Options (déplacées entre le menu et la pause) -->
+  <div id="options">
+    <label>Sensibilité <input type="range" id="opt-sens" min="0.4" max="3" step="0.1" value="1"></label>
+    <label>Volume <input type="range" id="opt-vol" min="0" max="1" step="0.05" value="0.7"></label>
+    <label>Champ de vision <input type="range" id="opt-fov" min="60" max="100" step="1" value="78"></label>
+    <label>Qualité <select id="opt-quality">
+      <option value="0.6">Basse</option>
+      <option value="1" selected>Normale</option>
+      <option value="1.5">Haute</option>
+    </select></label>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
