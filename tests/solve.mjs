@@ -170,4 +170,111 @@ run(7, (b) => {
   b.walkTo([0, 0, 7.5]); b.walkTo([0, 0, 20]);
 });
 
+
+// Prend un cube « à l'échelle », se place, vise un point et le lâche (la taille dépend de la distance visée)
+function saisir(b, cubeIdx, depuis) {
+  const cube = b.sim.cubes[cubeIdx];
+  b.walkTo(depuis, { tol: 0.2 });
+  for (let i = 0; i < 90 && !b.p.carrying; i++) { b.lookAt(cube.body.c); b.step({ interact: i === 10 }); }
+  return !!b.p.carrying;
+}
+function poser(b, depuis, vise, attente = 1.8) {
+  b.walkTo(depuis, { tol: 0.15, lookAt: vise });
+  b.fixedLook = true; b.lookAt(vise); b.wait(0.4);
+  b.interact(); b.wait(attente);
+}
+
+// 8 Échelle
+run(8, (b) => {
+  b.wait(0.3);
+  check('cube saisi', saisir(b, 0, [3, 0, -3.2]), b);
+  poser(b, [0, 0, -1.2], [0, 1.4, 11.9]);
+  const c = b.sim.cubes[0];
+  check(`cube devenu immense (demi-taille ${c.body.h[0].toFixed(2)})`, c.body.h[0] >= 1.0, b);
+  check('plaque lourde enfoncée', b.sim.plate('p1').pressed, b);
+  b.wait(1.5); check('porte ouverte', b.sim.doors[0].open > 0.9, b);
+  b.fixedLook = false;
+  b.walkTo([7.5, 0, -3]); b.walkTo([14, 0, -3]);
+});
+
+// 9 Gabarit
+run(9, (b) => {
+  b.wait(0.3);
+  // le cube de l'autre côté de la fente, pris à travers
+  check('cube derrière la fente saisi', saisir(b, 1, [0, 0, 1.4]), b);
+  // pose minuscule, de près, sur la plaque claire
+  poser(b, [-5, 0, -1.3], [-5, 0.12, -3]);
+  const petit = b.sim.cubes[1];
+  check(`cube minuscule (demi-taille ${petit.body.h[0].toFixed(2)})`, petit.body.h[0] <= 0.3, b);
+  check('plaque claire enfoncée', b.sim.plate('p2').pressed, b);
+  b.fixedLook = false;
+  check('second cube saisi', saisir(b, 0, [3, 0, -3.2]), b);
+  poser(b, [0, 0, -1.2], [0, 2.3, 12.9]);
+  const grand = b.sim.cubes[0];
+  check(`cube immense (demi-taille ${grand.body.h[0].toFixed(2)})`, grand.body.h[0] >= 1.0, b);
+  check('plaque lourde enfoncée', b.sim.plate('p1').pressed, b);
+  b.wait(1.5); check('porte ouverte (deux plaques)', b.sim.doors[0].open > 0.9, b);
+  b.fixedLook = false;
+  b.walkTo([7.5, 0, -3]); b.walkTo([14, 0, -3]);
+});
+
+// 10 Point de vue
+run(10, (b) => {
+  b.wait(0.3);
+  check('le pont n\'existe pas encore', !b.sim.illusions[0].done, b);
+  b.walkTo([0, 0, -6.2 + 1]); // pas sur l'anneau
+  b.walkTo([0, 0, -2.2], { tol: 0.2 }); // de côté : on regarde ailleurs
+  b.look = [1, 0, 0]; b.wait(0.2);
+  check('regarder ailleurs ne fait rien', !b.sim.illusions[0].done, b);
+  b.walkTo([0, 0, -3], { tol: 0.2, lookAt: [0, -0.25, 7] }); b.wait(0.3);
+  check('pont aligné depuis le bon point', b.sim.illusions[0].done, b);
+  b.walkTo([0, 0, 13], { jumpWhenStuck: false });
+  check('pont traversé sans tomber', !b.events.includes('respawn'), b);
+  b.walkTo([0, 0, 14.5], { tol: 0.2, lookAt: [0, 1.4, 22] }); b.wait(0.3);
+  check('escalier aligné', b.sim.illusions[1].done, b);
+  b.walkTo([0, 3, 29], { timeout: 20 });
+});
+
+// 11 Trompe-l'œil
+run(11, (b) => {
+  b.wait(0.3);
+  b.walkTo([0, 0, -4], { tol: 0.2, lookAt: [0, -0.25, 6] }); b.wait(0.3);
+  check('premier pont', b.sim.illusions[0].done, b);
+  b.walkTo([0, 0, 13], { jumpWhenStuck: false });
+  check('arrivé sur le palier', b.p.body.c[2] > 10 && !b.events.includes('respawn'), b);
+  check('cube du palier saisi', saisir(b, 0, [2.5, 0, 12]), b);
+  poser(b, [0, 0, 12], [4.2, 0.12, 35.5]);
+  const c = b.sim.cubes[0];
+  check(`cube immense de l'autre côté du vide (demi-taille ${c.body.h[0].toFixed(2)}, z=${c.body.c[2].toFixed(1)})`, c.body.h[0] >= 1.0 && c.body.c[2] > 30, b);
+  check('plaque lourde enfoncée au loin', b.sim.plate('p1').pressed, b);
+  b.fixedLook = false;
+  b.walkTo([0, 0, 12], { tol: 0.2, lookAt: [0, -0.25, 24] }); b.wait(0.3);
+  check('second pont', b.sim.illusions[1].done, b);
+  b.walkTo([0, 0, 31.5], { jumpWhenStuck: false });
+  check('autre rive atteinte', b.p.body.c[2] > 30.5 && !b.events.includes('respawn'), b);
+  b.walkTo([0, 0, 39]);
+  b.wait(1); check('porte ouverte', b.sim.doors[0].open > 0.9, b);
+  b.walkTo([0, 0, 44], { timeout: 15 });
+});
+
+// 12 Paradoxe
+run(12, (b) => {
+  b.wait(0.3);
+  b.walkTo([0, 0, -2.5], { tol: 0.2, lookAt: [0, -0.25, 5] }); b.wait(0.3);
+  check('pont d\'illusion', b.sim.illusions[0].done, b);
+  b.walkTo([0, 0, 9], { jumpWhenStuck: false });
+  check('dans le hall', b.p.body.c[2] > 8 && !b.events.includes('respawn'), b);
+  check('cube du plafond saisi', saisir(b, 0, [-3.5, 0, 10]), b);
+  poser(b, [0, 0, 11.5], [0, 10.9, 16], 3);
+  const c = b.sim.cubes[0];
+  check(`cube immense tombé vers le haut (demi-taille ${c.body.h[0].toFixed(2)}, y=${c.body.c[1].toFixed(1)})`, c.body.h[0] >= 1.0 && c.body.c[1] > 7, b);
+  check('plaque du plafond enfoncée', b.sim.plate('pH').pressed, b);
+  b.wait(1.2); check('porte ouverte', b.sim.doors[0].open > 0.9, b);
+  b.fixedLook = false;
+  b.walkTo([0, 0, 19]); b.walkTo([0, 0, 26]);
+  b.lookAt([0, 2, 28.95]); b.attract(); b.wait(1.5);
+  check('sol = paroi du fond', gravityKey(b.p.g) === '+z' && b.p.grounded, b);
+  b.walkTo([0, 9, 28.1], { timeout: 15 });
+});
+
 console.log(`\n${results.filter(Boolean).length}/${results.length} dimensions résolues par la simulation`);

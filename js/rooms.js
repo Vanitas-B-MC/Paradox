@@ -38,6 +38,26 @@ const PALETTES = {
     faces: { py: 0xe6ebef, ny: 0x404a63, px: 0xa9bcd6, nx: 0x8590b8, pz: 0xc8d4e2, nz: 0x7488aa },
     ligne: 0x1b2233,
   },
+  givre: {
+    ciel: [0xb8e3f2, 0xf4fbff, 0x9bb2d8],
+    faces: { py: 0xeaf6fb, ny: 0x44607a, px: 0xa8d2e6, nx: 0x7ea4c8, pz: 0xcbe6f0, nz: 0x6f90b8 },
+    ligne: 0x1c2b3a,
+  },
+  jade: {
+    ciel: [0x9fd8b9, 0xf2fbe9, 0x86b5a3],
+    faces: { py: 0xe9f6e2, ny: 0x3d5a4e, px: 0xa6d6b2, nx: 0x7fb09a, pz: 0xc9e8c6, nz: 0x6c9a92 },
+    ligne: 0x1b2f28,
+  },
+  rubis: {
+    ciel: [0xe99aa8, 0xffe6e0, 0x9a7fb0],
+    faces: { py: 0xf7dfd9, ny: 0x5a3a52, px: 0xe0909c, nx: 0xb06a8c, pz: 0xeeb5b3, nz: 0x8c7aa6 },
+    ligne: 0x2e1b27,
+  },
+  zenith: {
+    ciel: [0xf3c27a, 0xfff3d6, 0xc08fa0],
+    faces: { py: 0xfbebcf, ny: 0x5e4458, px: 0xe9b77d, nx: 0xb88a8f, pz: 0xf3d2a4, nz: 0x937ea0 },
+    ligne: 0x2f2024,
+  },
 };
 
 // Murs, sol et porte du Vestibule : réutilisés (et transformés) par la dimension « Retour »
@@ -51,6 +71,37 @@ function vestibuleBlocks(ox = 0, h = 3, doorWallTop = 5) {
     [ox - 6, 1, 10, ox - 1, doorWallTop, 11],
     [ox + 1, 1, 10, ox + 6, doorWallTop, 11],
     [ox - 1, 4, 10, ox + 1, doorWallTop, 11],
+  ];
+}
+
+// Couloir de sortie à l'est d'une porte percée dans le mur x = 7..8 (z entre -4 et -2)
+function couloirEst() {
+  return [
+    [7, -1, -4, 8, 0, -2], // seuil
+    [8, -1, -5, 19, 0, -1], // sol
+    [8, -1, -6, 19, 5, -5],
+    [8, -1, -1, 19, 5, 0],
+    [19, -1, -6, 20, 5, 0],
+    [8, 4, -6, 20, 5, 0],
+  ];
+}
+
+// Une salle coupée en deux par un mur à fente : on voit (et on vise) à travers, mais on ne passe pas.
+// z0 = début de la cloison (épaisseur 1), zFin = mur du fond. La fente fait 3 m de large, de 1,3 m à 2,8 m de haut.
+function sallePartagee(z0, zFin) {
+  return [
+    [-7, -1, -7, 7, 0, zFin], // sol
+    [-7, 0, z0, -1.5, 8, z0 + 1], // cloison
+    [1.5, 0, z0, 7, 8, z0 + 1],
+    [-1.5, 0, z0, 1.5, 1.3, z0 + 1],
+    [-1.5, 2.8, z0, 1.5, 8, z0 + 1],
+    [-8, -1, -8, -7, 8, zFin + 1], // mur ouest
+    [7, -1, -8, 8, 8, -4], // mur est, avec la porte
+    [7, -1, -2, 8, 8, zFin + 1],
+    [7, 3, -4, 8, 8, -2],
+    [-8, -1, -8, 8, 8, -7], // mur nord
+    [-8, -1, zFin, 8, 8, zFin + 1], // mur du fond
+    [-8, 8, -8, 8, 9, zFin + 1], // plafond
   ];
 }
 
@@ -299,6 +350,170 @@ export const ROOMS = [
     enregistreur: { pos: [5, 0, -5], duree: 14 },
     quantiques: [11, 13, 15].map((z) => ({ box: [-1, -1, z, 1, 0, z + 2], mode: 'vu' })),
     sortie: [-1, 0, 19, 1, 3, 21],
+  },
+  // ===================================================================== 8
+  // Superliminal : la taille d'un objet suit la distance où on le pose.
+  {
+    id: 'echelle',
+    numero: 8,
+    nom: 'Échelle',
+    loi: 'La taille dépend de la distance',
+    indice: 'Prends le cube (E) : sa taille suit la distance où tu le poses. Vise très loin à travers la fente du mur (le fond de l\'autre salle), puis lâche-le : il sera immense et la plaque lourde cédera.',
+    palette: PALETTES.givre,
+    gravite: '-y',
+    depart: { pos: [0, 0, -5], yaw: 180 },
+    centre: [2, 3, 2],
+    limite: 45,
+    blocs: [...sallePartagee(1, 12), ...couloirEst()],
+    plaques: [{ id: 'p1', box: [-3, 0, 5, 3, 0.12, 11], normale: '+y', lourde: 1.0 }],
+    portes: [{ box: [7, 0, -4, 8, 3, -2], requiert: ['p1'] }],
+    cubes: [{ pos: [3, 0.41, -5], gravite: '-y', echelle: true }],
+    sortie: [13, 0, -4, 15, 3, -2],
+  },
+
+  // ===================================================================== 9
+  {
+    id: 'gabarit',
+    numero: 9,
+    nom: 'Gabarit',
+    loi: 'Trop grand, ou trop petit',
+    indice: 'La plaque lourde veut un cube immense, la plaque claire un cube minuscule (pose-le de très près). Le second cube est derrière la fente : tu peux le prendre à travers. Pour viser le fond de l\'autre salle, passe au-dessus du piédestal.',
+    palette: PALETTES.jade,
+    gravite: '-y',
+    depart: { pos: [0, 0, -5], yaw: 180 },
+    centre: [2, 3, 3],
+    limite: 45,
+    blocs: [
+      ...sallePartagee(2, 13),
+      ...couloirEst(),
+      [-1, 0, 4, 1, 1.5, 5], // piédestal du second cube
+    ],
+    plaques: [
+      { id: 'p1', box: [-3, 0, 8, 3, 0.12, 12], normale: '+y', lourde: 1.0 },
+      { id: 'p2', box: [-6, 0, -4, -4, 0.12, -2], normale: '+y', legere: 0.3 },
+    ],
+    portes: [{ box: [7, 0, -4, 8, 3, -2], requiert: ['p1', 'p2'] }],
+    cubes: [
+      { pos: [3, 0.41, -5], gravite: '-y', echelle: true },
+      { pos: [0, 1.91, 4.5], gravite: '-y', echelle: true },
+    ],
+    sortie: [13, 0, -4, 15, 3, -2],
+  },
+
+  // ===================================================================== 10
+  // Superliminal : la perspective forcée. Vu du bon point, des fragments épars forment un objet réel.
+  {
+    id: 'point-de-vue',
+    numero: 10,
+    nom: 'Point de vue',
+    loi: 'Ce qu\'on voit d\'ici est réel',
+    indice: 'Place-toi sur l\'anneau lumineux et regarde le chaos qui flotte devant toi : depuis ce point précis, les fragments forment un pont. Quand ils s\'alignent, ils deviennent solides.',
+    palette: PALETTES.rubis,
+    gravite: '-y',
+    depart: { pos: [0, 0, -6], yaw: 180 },
+    centre: [0, 2, 14],
+    limite: 60,
+    blocs: [
+      [-4, -1, -8, 4, 0, 2], // départ
+      [-4, -1, 12, 4, 0, 18], // palier
+      [-4, 2, 26, 4, 3, 32], // arrivée, en hauteur
+    ],
+    illusions: [
+      {
+        repere: [0, 0, -3],
+        cible: [0, -0.25, 7],
+        boites: [0, 1, 2, 3, 4].map((i) => [-1.5, -0.5, 2 + 2 * i, 1.5, 0, 4 + 2 * i]), // un pont
+      },
+      {
+        repere: [0, 0, 14.5],
+        cible: [0, 1.4, 22],
+        boites: [0, 1, 2, 3].map((i) => [-1.5, 0.75 * (i + 1) - 0.6, 18 + 2 * i, 1.5, 0.75 * (i + 1), 20 + 2 * i]), // un escalier
+      },
+    ],
+    sortie: [-1, 3, 28.5, 1, 6, 30.5],
+  },
+
+  // ===================================================================== 11
+  {
+    id: 'trompe-l-oeil',
+    numero: 11,
+    nom: 'Trompe-l\'œil',
+    loi: 'La perspective déplace des montagnes',
+    indice: 'Un pont d\'illusion pour traverser. Sur le palier, prends le cube et vise la plaque, tout au fond, au-delà du vide : il sera assez grand pour la peser. Puis un second pont.',
+    palette: PALETTES.zenith,
+    gravite: '-y',
+    depart: { pos: [0, 0, -6], yaw: 180 },
+    centre: [0, 2, 20],
+    limite: 70,
+    blocs: [
+      [-4, -1, -8, 4, 0, 2], // départ
+      [-5, -1, 10, 5, 0, 18], // palier
+      [-6, -1, 30, 6, 0, 40], // l'autre rive
+      [-6, -1, 40, -1, 6, 41], // mur et porte du fond
+      [1, -1, 40, 6, 6, 41],
+      [-1, 3, 40, 1, 6, 41],
+      [-1, -1, 40, 1, 0, 41], // seuil
+      [-3, -1, 41, 3, 0, 47],
+    ],
+    illusions: [
+      {
+        repere: [0, 0, -4],
+        cible: [0, -0.25, 6],
+        boites: [0, 1, 2, 3].map((i) => [-1.5, -0.5, 2 + 2 * i, 1.5, 0, 4 + 2 * i]),
+      },
+      {
+        repere: [0, 0, 12],
+        cible: [0, -0.25, 24],
+        boites: [0, 1, 2, 3, 4, 5].map((i) => [-1.5, -0.5, 18 + 2 * i, 1.5, 0, 20 + 2 * i]),
+      },
+    ],
+    plaques: [{ id: 'p1', box: [1.5, 0, 33, 6, 0.12, 38], normale: '+y', lourde: 1.0 }],
+    portes: [{ box: [-1, 0, 40, 1, 3, 41], requiert: ['p1'] }],
+    cubes: [{ pos: [3, 0.41, 13], gravite: '-y', echelle: true }],
+    sortie: [-1, 0, 43, 1, 3, 45],
+  },
+
+  // ===================================================================== 12
+  {
+    id: 'paradoxe',
+    numero: 12,
+    nom: 'Paradoxe',
+    loi: 'La perspective décide de tout',
+    indice: 'Pont d\'illusion, puis le cube qui tombe vers le ciel : prends-le, vise la plaque du plafond pour qu\'il soit immense, et lâche-le. Au fond, un panneau fait de la paroi ton sol.',
+    palette: PALETTES.nuit,
+    gravite: '-y',
+    depart: { pos: [0, 0, -4], yaw: 180 },
+    centre: [0, 5, 15],
+    limite: 60,
+    blocs: [
+      [-4, -1, -6, 4, 0, 2], // départ
+      [-6, -1, 8, 6, 0, 20], // hall
+      [-7, -1, 7, -6, 12, 21],
+      [6, -1, 7, 7, 12, 21],
+      [-7, 11, 7, 7, 12, 21], // plafond du hall
+      [-5, 1.8, 10.5, -2, 2.2, 13.5], // avancée sous laquelle le cube est coincé
+      [-7, -1, 20, -1, 12, 21], // porte du fond
+      [1, -1, 20, 7, 12, 21],
+      [-1, 3, 20, 1, 12, 21],
+      [-1, -1, 20, 1, 0, 21], // seuil
+      [-4, -1, 21, 4, 0, 29], // antichambre
+      [-5, -1, 21, -4, 12, 30],
+      [4, -1, 21, 5, 12, 30],
+      [-5, -1, 29, 5, 12, 30],
+      [-5, 11, 21, 5, 12, 30],
+    ],
+    illusions: [
+      {
+        repere: [0, 0, -2.5],
+        cible: [0, -0.25, 5],
+        boites: [0, 1, 2].map((i) => [-1.5, -0.5, 2 + 2 * i, 1.5, 0, 4 + 2 * i]),
+      },
+    ],
+    panneaux: [[-1.5, 0.5, 28.9, 1.5, 3.5, 29]],
+    plaques: [{ id: 'pH', box: [-2, 10.9, 14, 2, 11, 18], normale: '-y', lourde: 1.0 }],
+    portes: [{ box: [-1, 0, 20, 1, 3, 21], requiert: ['pH'] }],
+    cubes: [{ pos: [-3.5, 1.39, 12], gravite: '+y', echelle: true }],
+    sortie: [-1, 7.5, 27.5, 1, 10.5, 29],
   },
 ];
 

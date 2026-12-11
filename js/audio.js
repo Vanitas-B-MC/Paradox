@@ -87,8 +87,10 @@ export class Sound {
 
   // Chaque dimension a sa tonalité et son mode
   setRoom(n) {
-    this.root = [50, 53, 48, 52, 45, 55, 47, 50][n % 8];
-    this.scale = SCALES[[0, 2, 0, 1, 2, 1, 2, 0][n % 8]];
+    const roots = [50, 53, 48, 52, 45, 55, 47, 50, 54, 51, 49, 46, 52];
+    const modes = [0, 2, 0, 1, 2, 1, 2, 0, 2, 0, 1, 2, 1];
+    this.root = roots[n % roots.length];
+    this.scale = SCALES[modes[n % modes.length]];
     this.chordTimer = 0;
   }
 
@@ -180,5 +182,9 @@ export class Sound {
   land(force) { this.noise({ dur: 0.18, vol: Math.min(0.25, force * 0.012), freq: 180, type: 'lowpass' }); }
   respawn() { this.noise({ dur: 1.2, vol: 0.12, freq: 3000, sweep: 200, q: 1 }); }
   exit() { [0, 2, 4, 7, 9].forEach((d, i) => this.voice(this.note(d, 1), { type: 'triangle', dur: 1.6, vol: 0.07, delay: i * 0.12 })); }
+  illusion() {
+    [0, 2, 4, 7, 9].forEach((d, i) => this.voice(this.note(d, 2), { type: 'sine', dur: 1.6, vol: 0.05, delay: i * 0.07 }));
+    this.noise({ dur: 0.9, vol: 0.08, freq: 500, sweep: 5200, q: 3 });
+  }
   click() { this.voice(1800, { type: 'square', dur: 0.03, vol: 0.02 }); }
 }

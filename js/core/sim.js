@@ -14,6 +14,10 @@ export const PHYS = {
   carryDist: 2.1,
   step: 0.32,
   cubeHalf: 0.4,
+  perspMax: 60, // distance max de pose d'un objet à l'échelle
+  echelleMin: 0.2, // demi-taille mini d'un cube à l'échelle
+  echelleMax: 2.6, // demi-taille maxi
+  eyeHeight: 1.55, // hauteur des yeux au-dessus des pieds
 };
 
 const PORTAL_W = 2;
@@ -34,7 +38,7 @@ export class Sim {
       const sensor = { min: [...b.min], max: [...b.max] };
       if (n.sign > 0) sensor.max[n.axis] += 0.4;
       else sensor.min[n.axis] -= 0.4;
-      return { id: p.id, ...b, normal: n, sensor, pressed: false };
+      return { id: p.id, ...b, normal: n, sensor, pressed: false, lourde: p.lourde || 0, legere: p.legere || 0 };
     });
     this.doors = (def.portes || []).map((d) => ({
       ...box(d.box), requiert: d.requiert, open: 0, target: 0, sens: d.sens || '+y',
@@ -42,16 +46,25 @@ export class Sim {
     this.quantums = (def.quantiques || []).map((q) => ({
       ...box(q.box), mode: q.mode, observed: false, solid: q.mode === 'pasvu', linger: 0,
     }));
-    this.cubes = (def.cubes || []).map((c, i) => ({
-      id: i,
-      spawn: [...c.pos],
-      spawnG: parseGravity(c.gravite || '-y'),
-      mode: c.mode || 'fixe',
-      body: { c: [...c.pos], h: [PHYS.cubeHalf, PHYS.cubeHalf, PHYS.cubeHalf] },
-      g: parseGravity(c.gravite || '-y'),
-      v: [0, 0, 0],
-      carried: false,
-    }));
+    this.cubes = (def.cubes || []).map((c, i) => {
+      const half = c.demi ?? PHYS.cubeHalf;
+      return {
+        id: i,
+        spawn: [...c.pos],
+        spawnG: parseGravity(c.gravite || '-y'),
+        spawnHalf: half,
+        mode: c.mode || 'fixe',
+        // « échelle » : sa taille suit la distance à laquelle on le tient (perspective forcée)
+        echelle: !!c.echelle,
+        hmin: c.min ?? PHYS.echelleMin,
+        hmax: c.max ?? PHYS.echelleMax,
+        pickRatio: half / PHYS.carryDist,
+        body: { c: [...c.pos], h: [half, half, half] },
+        g: parseGravity(c.gravite || '-y'),
+        v: [0, 0, 0],
+        carried: false,
+      };
+    });
     this.recorder = def.enregistreur
       ? {
         ...box([def.enregistreur.pos[0] - 0.4, def.enregistreur.pos[1], def.enregistreur.pos[2] - 0.4,
@@ -91,6 +104,31 @@ export class Sim {
         kind: 'cadre',
       });
     }
+    // Illusions : des fragments éparpillés qui, vus depuis le bon point et dans la bonne direction,
+    // s'alignent et deviennent un objet réel (perspective forcée). Une fois formé, il reste.
+    this.illusions = (def.illusions || []).map((il) => {
+      const point = il.point || [il.repere[0], il.repere[1] + PHYS.eyeHeight, il.repere[2]];
+      const boxes = il.boites.map((b) => ({ ...box(b), kind: 'illusion' }));
+      const frags = boxes.map((b, i) => {
+        const c = center(b);
+        const k = il.echelles?.[i] ?? 0.55 + (((i * 37 + 11) % 100) / 100) * 0.95;
+        // même direction vue depuis `point`, autre distance, taille proportionnelle : l'image est identique
+        const scatter = [0, 1, 2].map((a) => point[a] + (c[a] - point[a]) * k);
+        return { center: c, k, scatter };
+      });
+      return {
+        point,
+        repere: il.repere || [point[0], point[1] - PHYS.eyeHeight, point[2]],
+        rayon: il.rayon ?? 0.7,
+        cible: il.cible || center(box(il.boites[Math.floor(il.boites.length / 2)])),
+        cos: Math.cos(((il.angle ?? 14) * Math.PI) / 180),
+        boxes,
+        frags,
+        done: false,
+        near: false,
+        t: 0,
+      };
+    });
     this.exit = def.sortie ? box(def.sortie) : null;
 
     const g = parseGravity(def.gravite || '-y');
@@ -125,6 +163,8 @@ export class Sim {
 
   respawnCube(cube) {
     cube.body.c = [...cube.spawn];
+    cube.body.h = [cube.spawnHalf, cube.spawnHalf, cube.spawnHalf];
+    cube.pickRatio = cube.spawnHalf / PHYS.carryDist;
     cube.g = { ...cube.spawnG };
     cube.v = [0, 0, 0];
     if (cube.carried) {
@@ -146,8 +186,12 @@ export class Sim {
     return this.recorder ? [this.recorder] : [];
   }
 
+  illusionSolids() {
+    return this.illusions.filter((il) => il.done).flatMap((il) => il.boxes);
+  }
+
   worldSolids() {
-    return [...this.statics, ...this.panels, ...this.plates, ...this.frames, ...this.solidDoors(), ...this.solidQuantums(), ...this.pedestal()];
+    return [...this.statics, ...this.panels, ...this.plates, ...this.frames, ...this.solidDoors(), ...this.solidQuantums(), ...this.pedestal(), ...this.illusionSolids()];
   }
 
   playerSolids() {
@@ -165,6 +209,7 @@ export class Sim {
       }
     };
     for (const s of this.statics) test(s, 'bloc', s);
+    for (const s of this.illusionSolids()) test(s, 'bloc', s);
     for (const s of this.plates) test(s, 'bloc', s);
     for (const s of this.frames) test(s, 'bloc', s);
     for (const s of this.panels) test(s, 'panneau', s);
@@ -183,7 +228,7 @@ export class Sim {
     const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     const len = Math.hypot(...d);
     const dir = d.map((x) => x / len);
-    for (const s of [...this.statics, ...this.panels, ...this.frames, ...this.solidDoors()]) {
+    for (const s of [...this.statics, ...this.panels, ...this.frames, ...this.solidDoors(), ...this.illusionSolids()]) {
       const hit = rayBox(from, dir, s);
       if (hit && hit.t < len - 0.05) return false;
     }
@@ -232,10 +277,16 @@ export class Sim {
     const hit = this.raycast(ray.o, ray.d, PHYS.reach);
     if (!hit) return;
     if (hit.kind === 'cube') {
-      p.carrying = hit.ref;
-      hit.ref.carried = true;
-      hit.ref.v = [0, 0, 0];
-      this.emit('pick');
+      const c = hit.ref;
+      p.carrying = c;
+      c.carried = true;
+      c.v = [0, 0, 0];
+      if (c.echelle) {
+        // la taille apparente est conservée : taille / distance reste constante tant qu'on le tient
+        const dist = Math.hypot(c.body.c[0] - ray.o[0], c.body.c[1] - ray.o[1], c.body.c[2] - ray.o[2]);
+        c.pickRatio = c.body.h[0] / Math.max(0.3, dist);
+      }
+      this.emit('pick', { echelle: c.echelle });
     } else if (hit.kind === 'enregistreur') {
       this.startRecording();
     }
@@ -274,12 +325,13 @@ export class Sim {
 
     this.updateQuantums(dt);
     this.updatePlayer(dt, input);
-    this.updateCarried(input.carryTarget);
+    this.updateCarried(input.carryTarget, input.ray);
     this.updateCubes(dt);
     this.updateRecorder(dt);
     this.updatePlates();
     this.updateDoors(dt);
     this.updatePortals();
+    this.updateIllusions(dt, input.ray);
 
     if (this.exit && overlap(bodyBox(p.body), this.exit) && !this.done) {
       this.done = true;
@@ -321,9 +373,33 @@ export class Sim {
     if (p.grounded && !wasGrounded && fallSpeed > 4) this.emit('land', { force: fallSpeed });
   }
 
-  updateCarried(target) {
+  // Cube « à l'échelle » : posé au point visé, sa taille est proportionnelle à sa distance
+  // (il paraît toujours de la même taille à l'écran, comme dans Superliminal).
+  placeScaled(c, ray) {
+    const hit = this.raycast(ray.o, ray.d, PHYS.perspMax);
+    const t = hit ? hit.t : PHYS.perspMax;
+    const r = c.pickRatio;
+    let d = Math.max(0.1, (t - 0.05) / (1 + r));
+    let half = r * d;
+    if (half > c.hmax) {
+      half = c.hmax;
+      d = Math.max(0.1, t - 0.05 - half);
+    } else if (half < c.hmin) {
+      half = c.hmin;
+      d = Math.max(half + 0.3, t - 0.05 - half);
+    }
+    c.body.h = [half, half, half];
+    c.body.c = [ray.o[0] + ray.d[0] * d, ray.o[1] + ray.d[1] * d, ray.o[2] + ray.d[2] * d];
+    depenetrate(c.body, this.worldSolids());
+  }
+
+  updateCarried(target, ray) {
     const p = this.player;
     const c = p.carrying;
+    if (c && c.echelle && ray) {
+      this.placeScaled(c, ray);
+      return;
+    }
     if (!c || !target) return;
     const delta = [target[0] - c.body.c[0], target[1] - c.body.c[1], target[2] - c.body.c[2]];
     const len = Math.hypot(...delta);
@@ -397,12 +473,38 @@ export class Sim {
   }
 
   updatePlates() {
-    const bodies = [bodyBox(this.player.body), ...this.cubes.filter((c) => !c.carried).map((c) => bodyBox(c.body))];
-    if (this.ghost) bodies.push(bodyBox(this.ghost));
+    const items = [{ b: bodyBox(this.player.body), who: 'joueur', half: 0 }];
+    for (const c of this.cubes) if (!c.carried) items.push({ b: bodyBox(c.body), who: 'cube', half: c.body.h[0] });
+    if (this.ghost) items.push({ b: bodyBox(this.ghost), who: 'echo', half: 0 });
     for (const pl of this.plates) {
-      const now = bodies.some((b) => overlap(b, pl.sensor));
+      // une plaque « lourde » ne réagit qu'à un cube assez grand, une plaque « légère » qu'à un cube assez petit
+      const now = items.some((it) => overlap(it.b, pl.sensor)
+        && (!pl.lourde || (it.who === 'cube' && it.half >= pl.lourde))
+        && (!pl.legere || (it.who === 'cube' && it.half <= pl.legere)));
       if (now !== pl.pressed) this.emit(now ? 'plateOn' : 'plateOff', { id: pl.id });
       pl.pressed = now;
+    }
+  }
+
+  // Aligne-t-on les fragments ? Il faut être au bon endroit ET regarder vers la cible.
+  updateIllusions(dt, ray) {
+    const e = this.eye();
+    for (const il of this.illusions) {
+      if (il.done) {
+        il.t = Math.min(1, il.t + dt / 0.9);
+        continue;
+      }
+      const off = Math.hypot(e[0] - il.point[0], e[1] - il.point[1], e[2] - il.point[2]);
+      il.near = off <= il.rayon * 2;
+      if (off > il.rayon || !ray) continue;
+      const to = [il.cible[0] - e[0], il.cible[1] - e[1], il.cible[2] - e[2]];
+      const len = Math.hypot(...to) || 1;
+      const dot = (to[0] * ray.d[0] + to[1] * ray.d[1] + to[2] * ray.d[2]) / len;
+      if (dot >= il.cos) {
+        il.done = true;
+        il.t = 0;
+        this.emit('illusion');
+      }
     }
   }
 

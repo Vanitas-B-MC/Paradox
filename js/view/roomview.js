@@ -67,12 +67,14 @@ export class RoomView {
       }
       if (pl.normal.sign > 0) inner.max[pl.normal.axis] += 0.02;
       else inner.min[pl.normal.axis] -= 0.02;
-      const glowMat = new THREE.MeshBasicMaterial({ color: 0x8a86a8 });
+      // lourde = ambre (veut un cube immense), légère = cyan (veut un cube minuscule)
+      const base = pl.lourde ? 0xe0a458 : pl.legere ? 0x6fd3e6 : 0x8a86a8;
+      const glowMat = new THREE.MeshBasicMaterial({ color: base });
       const glow = new THREE.Mesh(boxGeo(inner.min, inner.max), glowMat);
       m.add(glow);
       m.add(edgesOf(g, pal.ligne, 0.8));
       this.group.add(m);
-      return { mesh: m, glowMat, ref: pl };
+      return { mesh: m, glowMat, base, ref: pl };
     });
 
     // ---- Portes
@@ -108,6 +110,12 @@ export class RoomView {
       grp.add(m);
       grp.add(edgesOf(g, 0x2a2233, 0.9));
       let band = null;
+      if (c.echelle) {
+        // noyau clair : ce cube grandit quand on l'éloigne et rapetisse quand on le rapproche
+        const core = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.34), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        grp.add(core);
+        grp.add(edgesOf(new THREE.BoxGeometry(0.86, 0.86, 0.86), 0xffffff, 0.9));
+      }
       if (c.mode === 'suiveur') {
         // cube blanc avec une bande de la couleur de sa gravité actuelle
         band = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.2, 0.84), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -133,6 +141,28 @@ export class RoomView {
     this.ghost = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.1, 4, 10), this.ghostMat);
     this.ghost.visible = false;
     this.group.add(this.ghost);
+
+    // ---- Illusions (perspective forcée) : fragments épars + anneau du point de vue
+    this.illusions = sim.illusions.map((il) => {
+      const frags = il.boxes.map((b, i) => {
+        const half = [0, 1, 2].map((a) => (b.max[a] - b.min[a]) / 2);
+        const g = paint(boxGeo(half.map((h) => -h), half), pal.faces, 1);
+        const m = new THREE.Mesh(g, flatMaterial());
+        m.add(edgesOf(g, pal.ligne, 0.8));
+        this.group.add(m);
+        return { mesh: m, f: il.frags[i] };
+      });
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false });
+      const ring = new THREE.Group();
+      const outer = il.rayon * 0.8;
+      const r1 = new THREE.Mesh(new THREE.RingGeometry(outer - 0.09, outer, 48), ringMat);
+      const r2 = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.14, 24), ringMat);
+      r1.rotation.x = r2.rotation.x = -Math.PI / 2;
+      ring.add(r1, r2);
+      ring.position.set(il.repere[0], il.repere[1] + 0.03, il.repere[2]);
+      this.group.add(ring);
+      return { ref: il, frags, ring, ringMat };
+    });
 
     // ---- Sortie
     if (sim.exit) {
@@ -179,7 +209,7 @@ export class RoomView {
       const aimed = target && target.kind === 'panneau' && sim.panels.indexOf(target.ref) === this.panels.indexOf(p);
       p.mat.color.copy(p.base).multiplyScalar(aimed ? 1.25 : 0.95 + Math.sin(time * 2) * 0.05);
     }
-    for (const p of this.plates) p.glowMat.color.setHex(p.ref.pressed ? 0xfff6c8 : 0x8a86a8);
+    for (const p of this.plates) p.glowMat.color.setHex(p.ref.pressed ? 0xfff6c8 : p.base);
     // portes : se rétractent dans leur sens d'ouverture
     for (const d of this.doors) {
       const r = d.ref;
@@ -203,6 +233,7 @@ export class RoomView {
     for (const c of this.cubes) {
       const r = c.ref;
       c.group.position.set(...r.body.c);
+      c.group.scale.setScalar(r.body.h[0] / 0.4);
       const key = gravityKey(r.g);
       if (key !== c.key) {
         c.key = key;
@@ -221,6 +252,25 @@ export class RoomView {
       }
       const aimed = target && target.kind === 'cube' && target.ref === r;
       c.mesh.material.color.setScalar(aimed || r.carried ? 1.18 : 1);
+    }
+    for (const il of this.illusions) {
+      const r = il.ref;
+      // une fois alignés, les fragments glissent vers leur vraie place ; avant, ils restent figés
+      const e = 1 - (1 - r.t) ** 3;
+      for (const fr of il.frags) {
+        const f = fr.f;
+        if (!r.done) {
+          fr.mesh.position.set(...f.scatter);
+          fr.mesh.scale.setScalar(f.k);
+        } else {
+          fr.mesh.position.set(...f.scatter.map((v, a) => v + (f.center[a] - v) * e));
+          fr.mesh.scale.setScalar(f.k + (1 - f.k) * e);
+        }
+      }
+      // l'anneau pulse, s'embrase près du point de vue, et s'éteint une fois l'illusion réelle
+      const pulse = 0.55 + Math.sin(time * 3) * 0.2;
+      il.ringMat.opacity = r.done ? Math.max(0.12, 0.6 * (1 - r.t)) : r.near ? 0.95 : pulse;
+      il.ring.scale.setScalar(r.near && !r.done ? 1 + Math.sin(time * 8) * 0.05 : 1);
     }
     if (this.orb) {
       const st = sim.recorder.state;

@@ -39,6 +39,7 @@ let jumpBuffer = 0;
 let snapEye = true;
 let roomTime = 0;
 let totalTime = 0;
+let scaleTipShown = false;
 
 const progress = loadProgress();
 const settings = loadSettings();
@@ -277,7 +278,13 @@ function handleEvents(events) {
         break;
       case 'jump': sound.jump(); break;
       case 'land': sound.land(ev.force); break;
-      case 'pick': sound.pick(); break;
+      case 'pick':
+        sound.pick();
+        if (ev.echelle && !scaleTipShown) {
+          scaleTipShown = true;
+          ui.message('Sa taille suit la distance : pose-le loin pour qu\'il grandisse, près pour qu\'il rapetisse.');
+        }
+        break;
       case 'drop': sound.drop(); break;
       case 'plateOn': sound.plateOn(); break;
       case 'plateOff': sound.plateOff(); break;
@@ -285,6 +292,7 @@ function handleEvents(events) {
       case 'doorClose': sound.door(false); break;
       case 'recStart': sound.recStart(); ui.message('Enregistrement… fais ce que ton écho devra refaire.'); break;
       case 'recEnd': sound.recEnd(); ui.message('Ton écho prend le relais.'); break;
+      case 'illusion': sound.illusion(); ui.message('Les fragments s\'alignent : la perspective devient réalité.'); break;
       case 'exit': completeRoom(); break;
       default: break;
     }
@@ -311,7 +319,8 @@ function simulate(dt) {
 // Ce que vise le viseur
 function updateAim() {
   if (sim.player.carrying) {
-    ui.aim('carry', 0xffffff, '[E] Lâcher le cube');
+    const sc = sim.player.carrying.echelle;
+    ui.aim('carry', 0xffffff, sc ? '[E] Lâcher · plus tu le poses loin, plus il est grand' : '[E] Lâcher le cube');
     return null;
   }
   const hit = sim.raycast(sim.eye(), look.forward(), PHYS.attractRange);
@@ -325,7 +334,7 @@ function updateAim() {
     ui.aim('panel', GRAV_COLORS[key], same ? '' : 'Clic : faire de cette surface ton sol');
   } else if (hit.kind === 'cube' && hit.t <= PHYS.reach) {
     const c = hit.ref;
-    ui.aim('cube', GRAV_COLORS[gravityKey(c.g)], c.mode === 'suiveur' ? '[E] Prendre (il adoptera ta gravité)' : '[E] Prendre');
+    ui.aim('cube', GRAV_COLORS[gravityKey(c.g)], c.mode === 'suiveur' ? '[E] Prendre (il adoptera ta gravité)' : c.echelle ? '[E] Prendre (sa taille suivra la distance)' : '[E] Prendre');
   } else if (hit.kind === 'enregistreur' && hit.t <= PHYS.reach) {
     ui.aim('rec', 0xff5a6e, sim.recorder.state === 'idle' ? '[E] Enregistrer un écho' : '[E] Réenregistrer');
   } else {
